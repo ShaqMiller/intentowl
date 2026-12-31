@@ -17,7 +17,8 @@
     "OPS_SLACK_WEBHOOK_URL",
     "APP_URL",
     "LOG_LEVEL",
-    "PORT"
+    "PORT",
+    "TEST_DATABASE_URL"
   ],
   "tasks": {
     "dev": {

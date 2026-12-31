@@ -54,29 +54,34 @@ export interface SendEmailOptions {
   to: string;
   digest: RenderedDigest;
   replyTo?: string;
+  /** Resend delivers one email per key (kept 24h), however often it is sent. */
+  idempotencyKey?: string;
 }
 
 /**
  * Send through Resend.
  *
- * Returns a result rather than throwing: the caller has already written the
- * `digests` row and needs to record the outcome either way. A send that fails
- * loudly in the logs is recoverable; one that throws mid-job and loses the
- * record of what was attempted is not.
+ * Returns a result rather than throwing: the caller decides whether its pending
+ * `digests` row may be marked sent.
  */
 export async function sendDigestEmail(
   options: SendEmailOptions,
 ): Promise<SendResult> {
   const resend = new Resend(options.apiKey);
   try {
-    const { data, error } = await resend.emails.send({
-      from: options.from,
-      to: options.to,
-      subject: options.digest.subject,
-      html: options.digest.html,
-      text: options.digest.text,
-      ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }),
-    });
+    const { data, error } = await resend.emails.send(
+      {
+        from: options.from,
+        to: options.to,
+        subject: options.digest.subject,
+        html: options.digest.html,
+        text: options.digest.text,
+        ...(options.replyTo === undefined ? {} : { replyTo: options.replyTo }),
+      },
+      options.idempotencyKey === undefined
+        ? {}
+        : { idempotencyKey: options.idempotencyKey },
+    );
     if (error !== null) {
       return { ok: false, error: `${error.name}: ${error.message}` };
     }

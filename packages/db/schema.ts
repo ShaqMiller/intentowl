@@ -288,7 +288,15 @@ export const digests = pgTable(
     customerId: uuid("customer_id")
       .notNull()
       .references(() => customers.id, { onDelete: "cascade" }),
-    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Null while pending: set only once the provider has accepted the email. */
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * The rendered email, kept so a retry sends exactly what the first attempt
+     * did. The provider's idempotency key is only honoured for an identical
+     * message.
+     */
+    payload: jsonb("payload").$type<{ subject: string; html: string; text: string }>(),
     channel: digestChannel("channel").notNull(),
     itemCount: integer("item_count").notNull().default(0),
     /** True when a source or the classifier was down; the digest still sent. */
