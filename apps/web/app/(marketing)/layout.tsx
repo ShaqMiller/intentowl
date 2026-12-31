@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { checkoutOpen } from "../../src/checkout.ts";
 import { Shell } from "./chrome.tsx";
 
 /**
@@ -10,5 +11,9 @@ import { Shell } from "./chrome.tsx";
  * still works when the Payment Links are not configured.
  */
 export default function MarketingLayout({ children }: { children: ReactNode }) {
-  return <Shell signupHref="/signup">{children}</Shell>;
+  return (
+    <Shell signupHref="/signup" {...(checkoutOpen ? {} : { signupLabel: "Join the waitlist" })}>
+      {children}
+    </Shell>
+  );
 }

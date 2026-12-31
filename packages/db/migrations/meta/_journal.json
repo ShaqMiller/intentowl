@@ -64,6 +64,13 @@
       "when": 1790378738634,
       "tag": "0008_exotic_tomas",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798683693873,
+      "tag": "0009_supreme_terrax",
+      "breakpoints": true
     }
   ]
 }

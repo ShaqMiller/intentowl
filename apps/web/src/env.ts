@@ -26,6 +26,8 @@ const schema = z.object({
   STRIPE_LINK_STARTER_ANNUAL: z.url().optional(),
   STRIPE_LINK_PRO_MONTHLY: z.url().optional(),
   STRIPE_LINK_PRO_ANNUAL: z.url().optional(),
+  /** "true" turns the trial buttons on. Anything else shows the waitlist. */
+  CHECKOUT_ENABLED: z.string().optional(),
   /** Tally/Google form the thank-you page sends people to. */
   ONBOARDING_FORM_URL: z.url().optional(),
 

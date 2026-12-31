@@ -16,8 +16,17 @@
 import { env } from "./env.ts";
 import type { PlanId, Tier } from "./plans.ts";
 
+/**
+ * The switch for selling at all. Off unless CHECKOUT_ENABLED is exactly "true",
+ * so a deploy never starts taking cards for a pipeline nobody has confirmed is
+ * running. While off, every trial button becomes a waitlist link.
+ */
+export const checkoutOpen = env.CHECKOUT_ENABLED === "true";
+
+export const WAITLIST_HREF = "mailto:tools@intentowl.com?subject=IntentOwl%20waitlist";
+
 function withPlan(link: string | undefined, plan: PlanId): string | undefined {
-  if (link === undefined) return undefined;
+  if (!checkoutOpen || link === undefined) return undefined;
   const url = new URL(link);
   url.searchParams.set("client_reference_id", plan);
   return url.toString();

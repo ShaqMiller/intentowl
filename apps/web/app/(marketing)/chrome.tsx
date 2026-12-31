@@ -23,7 +23,13 @@ const NAV_LINKS = [
   { href: "/#faq", label: "FAQ" },
 ];
 
-export function SiteNav({ signupHref }: { signupHref: string }) {
+export function SiteNav({
+  signupHref,
+  signupLabel = "Start free trial",
+}: {
+  signupHref: string;
+  signupLabel?: string;
+}) {
   return (
     <nav className="nav">
       <div className="nav-inner">
@@ -43,7 +49,7 @@ export function SiteNav({ signupHref }: { signupHref: string }) {
             Log in
           </a>
           <a className="btn btn-primary btn-sm" href={signupHref}>
-            Start free trial
+            {signupLabel}
           </a>
           <details className="nav-menu">
             <summary className="btn btn-sm" aria-label="Menu">
@@ -139,14 +145,16 @@ export function SiteFooter({ signupHref }: { signupHref: string }) {
 
 export function Shell({
   signupHref,
+  signupLabel,
   children,
 }: {
   signupHref: string;
+  signupLabel?: string;
   children: ReactNode;
 }) {
   return (
     <>
-      <SiteNav signupHref={signupHref} />
+      <SiteNav signupHref={signupHref} {...(signupLabel === undefined ? {} : { signupLabel })} />
       {children}
       <SiteFooter signupHref={signupHref} />
     </>

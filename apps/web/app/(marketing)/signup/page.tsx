@@ -10,7 +10,7 @@
  */
 import type { Metadata } from "next";
 
-import { checkout } from "../../../src/checkout.ts";
+import { checkout, checkoutOpen } from "../../../src/checkout.ts";
 import { PlanCards } from "../plans.tsx";
 
 export const metadata: Metadata = {
@@ -36,15 +36,15 @@ export default function SignupPage() {
       <div className="page">
         <div className="section-head center">
           <p className="eyebrow">Sign up</p>
-          <h2>Pick a plan. The first week is free.</h2>
+          <h2>{checkoutOpen ? "Pick a plan. The first week is free." : "Sign-ups are paused."}</h2>
           <p className="section-sub">
-            No account to create first. Checkout takes your email and a card,
-            then you tell me what you sell — your first digest lands the next
-            morning.
+            {checkoutOpen
+              ? "No account to create first. Checkout takes your email and a card, then you tell me what you sell — your first digest lands the next morning."
+              : "These are the plans. Join the waitlist and I will email you when they reopen."}
           </p>
         </div>
 
-        {!ready && (
+        {checkoutOpen && !ready && (
           <div className="notice signup-notice">
             <b>Checkout is opening shortly.</b> The plans below are final; the
             payment links are being switched on. Reply to any conversation you

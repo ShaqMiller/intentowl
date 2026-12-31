@@ -4,8 +4,10 @@
  *
  * Every other stage is idempotent because a repeat is harmless: an upsert
  * writes the same row twice and nothing notices. This one is different —
- * **you cannot un-send an email**. So the job opens by asking whether it has
- * already sent today, measured on the *customer's* local day rather than UTC:
+ * **you cannot un-send an email**. The digest is saved as pending, sent with the
+ * row's id as the idempotency key, and marked sent only once Resend accepts it.
+ * A retry picks the pending row up and sends the same message under the same
+ * key. So the job opens by asking whether it has already sent today, measured on the *customer's* local day rather than UTC:
  * 23:30 and 00:30 UTC are the same morning in Auckland, and a UTC-day check
  * would cheerfully send twice.
  *
@@ -26,7 +28,7 @@ import {
   type ScorableLead,
 } from "@intentowl/core";
 import { schema, type Db } from "@intentowl/db";
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, or, sql } from "drizzle-orm";
 import type { PgBoss } from "pg-boss";
 
 import { DEFAULT_QUEUE_OPTIONS } from "../boss.ts";
@@ -44,6 +46,13 @@ export const DIGEST_QUEUE_OPTIONS = {
 
 /** How far back a digest may reach for leads. */
 const LOOKBACK_HOURS = 36;
+
+/**
+ * Oldest post a digest will carry, by when it was written. The lookback above is
+ * by when we fetched it, so the first polls after an outage would otherwise mail
+ * months-old posts as today's leads. Posts with no date are kept.
+ */
+const MAX_POST_AGE_DAYS = 7;
 
 /** Most leads a single digest will carry. */
 const MAX_LEADS = 15;
@@ -106,6 +115,21 @@ export async function runDigest(
     }
   }
 
+  // An earlier attempt today that never got as far as "sent". Forced sends skip
+  // this: they are asking for a new email.
+  if (!dryRun && options.force !== true) {
+    const pending = await pendingToday(db, customerId, "email", customer.tz, localDay);
+    if (pending !== null) {
+      log.info({ digest_id: pending.id }, "retrying the pending digest");
+      outcome.leadCount = pending.itemCount;
+      outcome.degraded = pending.degraded;
+      outcome.subject = pending.payload.subject;
+      outcome.html = pending.payload.html;
+      await deliver({ db, digestId: pending.id, to: customer.email, message: pending.payload, outcome, log, now });
+      return outcome;
+    }
+  }
+
   const leads = await loadLeads(db, customerId, now);
   const health = await sourceHealth(db, customerId, now);
 
@@ -143,46 +167,21 @@ export async function runDigest(
     return outcome;
   }
 
-  // The row goes in before the send, so a crash mid-send leaves evidence that
-  // an attempt happened rather than silently re-sending on the next run.
+  const message = { subject: rendered.subject, html: rendered.html, text: rendered.text };
   const digestId = await recordDigest(db, {
     customerId,
     channel: "email",
     itemCount: outcome.leadCount,
     degraded: outcome.degraded,
+    payload: message,
+    createdAt: now,
   });
   await recordDigestItems(db, digestId, groups);
 
-  if (env.RESEND_API_KEY === undefined) {
-    outcome.error = "RESEND_API_KEY is not set; digest recorded but not sent";
-    log.warn(outcome.error);
-    return outcome;
-  }
-
-  const result = await sendDigestEmail({
-    apiKey: env.RESEND_API_KEY,
-    from: env.DIGEST_FROM,
-    // The From address is on a send-only subdomain; replies need a real inbox.
-    ...(env.DIGEST_REPLY_TO === undefined
-      ? {}
-      : { replyTo: env.DIGEST_REPLY_TO }),
-    to: customer.email,
-    digest: rendered,
-  });
-
-  outcome.sent = result.ok;
-  if (!result.ok) {
-    outcome.error = result.error ?? "unknown send failure";
-    log.error({ err: outcome.error }, "digest send failed");
-  } else {
-    log.info(
-      { leads: outcome.leadCount, degraded: outcome.degraded, message_id: result.id },
-      "digest sent",
-    );
-  }
+  await deliver({ db, digestId, to: customer.email, message, outcome, log, now });
 
   // Slack is an optional second channel, never a replacement for the email.
-  if (customer.slackWebhookUrl !== null) {
+  if (outcome.sent && customer.slackWebhookUrl !== null) {
     const slack = await postSlackDigest(
       customer.slackWebhookUrl,
       renderSlackBlocks(groups, {
@@ -195,6 +194,53 @@ export async function runDigest(
   }
 
   return outcome;
+}
+
+/** Send a pending digest, and mark it sent only if the provider accepted it. */
+async function deliver(args: {
+  db: Db;
+  digestId: string;
+  to: string;
+  message: DigestMessage;
+  outcome: DigestOutcome;
+  log: typeof logger;
+  now: Date;
+}): Promise<void> {
+  const { db, digestId, message, outcome, log } = args;
+
+  if (env.RESEND_API_KEY === undefined) {
+    outcome.error = "RESEND_API_KEY is not set; digest saved as pending, not sent";
+    log.warn(outcome.error);
+    return;
+  }
+
+  const result = await sendDigestEmail({
+    apiKey: env.RESEND_API_KEY,
+    from: env.DIGEST_FROM,
+    // The From address is on a send-only subdomain; replies need a real inbox.
+    ...(env.DIGEST_REPLY_TO === undefined
+      ? {}
+      : { replyTo: env.DIGEST_REPLY_TO }),
+    to: args.to,
+    digest: { ...message, leadCount: outcome.leadCount },
+    idempotencyKey: `digest/${digestId}`,
+  });
+
+  if (!result.ok) {
+    outcome.error = result.error ?? "unknown send failure";
+    log.error({ err: outcome.error }, "digest send failed");
+    return;
+  }
+
+  await db
+    .update(schema.digests)
+    .set({ sentAt: args.now })
+    .where(eq(schema.digests.id, digestId));
+  outcome.sent = true;
+  log.info(
+    { leads: outcome.leadCount, degraded: outcome.degraded, message_id: result.id },
+    "digest sent",
+  );
 }
 
 // --- queue wiring -----------------------------------------------------------
@@ -210,10 +256,8 @@ export async function registerDigest(boss: PgBoss, db: Db): Promise<void> {
         ...(job.data.force === true ? { force: true } : {}),
       });
 
-      // A send that Resend refused used to leave a "sent" row and a completed
-      // job, so a fortnight of rejected digests looked healthy. Fail the job
-      // instead: the watchdog reports job_failed, and a retry is harmless
-      // because the already-sent-today guard turns it into a skip.
+      // A send that Resend refused must fail the job: the queue retries the
+      // pending digest, and the watchdog reports job_failed.
       if (!outcome.skipped && !outcome.sent) {
         throw new Error(
           `digest for ${outcome.customerId} was not sent: ${outcome.error ?? "unknown send failure"}`,
@@ -301,12 +345,46 @@ async function sentToday(
   return rows.length > 0;
 }
 
+type DigestMessage = NonNullable<typeof schema.digests.$inferSelect.payload>;
+
+/** Today's saved-but-unsent digest, if there is one. */
+async function pendingToday(
+  db: Db,
+  customerId: string,
+  channel: "email" | "slack",
+  tz: string,
+  localDay: string,
+): Promise<{ id: string; itemCount: number; degraded: boolean; payload: DigestMessage } | null> {
+  const [row] = await db
+    .select({
+      id: schema.digests.id,
+      itemCount: schema.digests.itemCount,
+      degraded: schema.digests.degraded,
+      payload: schema.digests.payload,
+    })
+    .from(schema.digests)
+    .where(
+      and(
+        eq(schema.digests.customerId, customerId),
+        eq(schema.digests.channel, channel),
+        isNull(schema.digests.sentAt),
+        sql`(${schema.digests.createdAt} at time zone ${tz})::date = ${localDay}::date`,
+      ),
+    )
+    .orderBy(desc(schema.digests.createdAt))
+    .limit(1);
+  if (row === undefined || row.payload === null) return null;
+  return { ...row, payload: row.payload };
+}
+
 async function loadLeads(
   db: Db,
   customerId: string,
   now: Date,
 ): Promise<ScorableLead[]> {
   const since = new Date(now.getTime() - LOOKBACK_HOURS * 3_600_000);
+
+  const oldest = new Date(now.getTime() - MAX_POST_AGE_DAYS * 86_400_000);
 
   const rows = await db
     .select({
@@ -332,6 +410,7 @@ async function loadLeads(
         eq(schema.watches.customerId, customerId),
         eq(schema.classifications.relevant, true),
         gte(schema.items.fetchedAt, since),
+        or(isNull(schema.items.postedAt), gte(schema.items.postedAt, oldest)),
       ),
     )
     .orderBy(desc(schema.classifications.score))
@@ -418,6 +497,8 @@ async function recordDigest(
     channel: "email" | "slack";
     itemCount: number;
     degraded: boolean;
+    payload: DigestMessage;
+    createdAt: Date;
   },
 ): Promise<string> {
   const [inserted] = await db

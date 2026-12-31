@@ -47,6 +47,8 @@ DNS and mail should be done first; the URLs below depend on them.
    STRIPE_LINK_STARTER_ANNUAL    live Payment Link, $150/yr, 7-day trial
    STRIPE_LINK_PRO_MONTHLY       live Payment Link, $39/mo, 7-day trial
    STRIPE_LINK_PRO_ANNUAL        live Payment Link, $390/yr, 7-day trial
+   CHECKOUT_ENABLED       "true" to sell. Unset shows a waitlist instead. Set
+                          it only once digests are arriving, and redeploy.
    ANTHROPIC_API_KEY      same key as the worker; the setup wizard drafts a
                           new customer's profile with it. Without it the
                           wizard still works, as a form filled in by hand.
@@ -101,7 +103,10 @@ DNS and mail should be done first; the URLs below depend on them.
 
    Railway injects `PORT` itself; do not set it.
 
-4. Watch the deploy log for `health endpoint listening` and
+4. Database migrations run by themselves: `railway.toml` runs `pnpm db:migrate`
+   before each deploy, against the worker's `DATABASE_URL`.
+
+5. Watch the deploy log for `health endpoint listening` and
    `schedules synced`. Those two lines mean the queue is registered and the
    crons exist.
 

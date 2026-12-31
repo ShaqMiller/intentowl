@@ -235,7 +235,7 @@ items            id · source · external_id · url · author · title · body
 item_watches     item_id · watch_id            (an item can match several watches)
 classifications  item_id · watch_id · relevant · intent · score
                  · reason · reply_angle · model · tokens_in/out · created_at
-digests          id · customer_id · sent_at · channel · item_count · degraded bool
+digests          id · customer_id · created_at · sent_at (null until accepted) · channel · item_count · degraded bool · payload
 digest_items     digest_id · item_id · rank
 feedback         customer_id · item_id · verdict(up|down) · created_at
 api_usage        id · customer_id? · source · calls · tokens_in/out · cost_usd · day
