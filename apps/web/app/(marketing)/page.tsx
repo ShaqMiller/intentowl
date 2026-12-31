@@ -14,6 +14,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
+import { checkoutOpen } from "../../src/checkout.ts";
 import { getPublicActivity, type PublicActivity } from "../../src/queries.ts";
 import { Owl } from "../owl.tsx";
 import { PlanCards } from "./plans.tsx";
@@ -107,7 +108,8 @@ const FAQ = [
   },
   {
     q: "How does the free trial work?",
-    a: "Your first 7 days are free. Checkout takes a card so there is nothing to re-enter if you stay, but nothing is charged until day 8 — cancel before then and you pay nothing.",
+    a: (checkoutOpen ? "" : "Sign-ups are paused right now. When they are open: ") +
+      "Your first 7 days are free. Checkout takes a card so there is nothing to re-enter if you stay, but nothing is charged until day 8 — cancel before then and you pay nothing.",
   },
   {
     q: "Can I cancel?",
@@ -174,7 +176,7 @@ export default async function LandingPage() {
               {/* To the plans, not straight to checkout: with two tiers the
                   choice is the next step, and the trial makes it a cheap one. */}
               <a className="btn btn-primary btn-lg" href="#pricing">
-                Start your 7-day free trial
+                {checkoutOpen ? "Start your 7-day free trial" : "Join the waitlist"}
                 <ArrowIcon />
               </a>
               <a className="btn btn-lg" href="#digest">
@@ -182,7 +184,11 @@ export default async function LandingPage() {
               </a>
             </div>
 
-            <p className="hero-fine">7 days free · From $15/month after · Cancel any time</p>
+            <p className="hero-fine">
+              {checkoutOpen
+                ? "7 days free · From $15/month after · Cancel any time"
+                : "Sign-ups are paused · From $15/month"}
+            </p>
           </div>
 
           <div className="hero-art" id="digest">
@@ -307,10 +313,10 @@ export default async function LandingPage() {
         <div className="page">
           <div className="section-head center">
             <p className="eyebrow">Pricing</p>
-            <h2>Two plans. Both start free.</h2>
+            <h2>{checkoutOpen ? "Two plans. Both start free." : "Two plans."}</h2>
             <p className="section-sub">
               Starter watches one thing for you. Pro watches up to three at once.
-              Either way, the first week is on us.
+              {checkoutOpen && " Either way, the first week is on us."}
             </p>
           </div>
           <PlanCards />
@@ -347,7 +353,7 @@ export default async function LandingPage() {
               </p>
               <div className="hero-cta">
                 <a className="btn btn-dark btn-lg" href="#pricing">
-                  Start your 7-day free trial
+                  {checkoutOpen ? "Start your 7-day free trial" : "Join the waitlist"}
                 </a>
                 <a className="btn btn-lg" href="/login">
                   Log in

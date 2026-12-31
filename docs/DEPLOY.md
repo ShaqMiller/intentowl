@@ -47,6 +47,8 @@ DNS and mail should be done first; the URLs below depend on them.
    STRIPE_LINK_STARTER_ANNUAL    live Payment Link, $150/yr, 7-day trial
    STRIPE_LINK_PRO_MONTHLY       live Payment Link, $39/mo, 7-day trial
    STRIPE_LINK_PRO_ANNUAL        live Payment Link, $390/yr, 7-day trial
+   CHECKOUT_ENABLED       "true" to sell. Unset shows a waitlist instead. Set
+                          it only once digests are arriving, and redeploy.
    ANTHROPIC_API_KEY      same key as the worker; the setup wizard drafts a
                           new customer's profile with it. Without it the
                           wizard still works, as a form filled in by hand.

@@ -23,7 +23,14 @@ export interface PlanCard {
 
 type Period = "monthly" | "annual";
 
-export function PlanToggle({ plans }: { plans: PlanCard[] }) {
+export function PlanToggle({
+  plans,
+  waitlistHref,
+}: {
+  plans: PlanCard[];
+  /** Set while checkout is off; replaces every trial button. */
+  waitlistHref: string | undefined;
+}) {
   const [period, setPeriod] = useState<Period>("monthly");
 
   return (
@@ -63,7 +70,11 @@ export function PlanToggle({ plans }: { plans: PlanCard[] }) {
                   </li>
                 ))}
               </ul>
-              {link === undefined ? (
+              {waitlistHref !== undefined ? (
+                <a className={pro ? "btn btn-dark btn-block" : "btn btn-block"} href={waitlistHref}>
+                  Join the waitlist
+                </a>
+              ) : link === undefined ? (
                 <span className="btn btn-block" aria-disabled="true">
                   Opening shortly
                 </span>

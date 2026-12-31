@@ -5,7 +5,7 @@
  * Server-side on purpose: the checkout links come from env here and are
  * handed to the small client toggle, which only picks monthly or yearly.
  */
-import { checkout } from "../../src/checkout.ts";
+import { checkout, checkoutOpen, WAITLIST_HREF } from "../../src/checkout.ts";
 import { TIERS, type Tier } from "../../src/plans.ts";
 import { PlanToggle, type PlanCard } from "./plan-toggle.tsx";
 
@@ -37,10 +37,11 @@ export function PlanCards() {
 
   return (
     <div className="plans-wrap">
-      <PlanToggle plans={plans} />
+      <PlanToggle plans={plans} waitlistHref={checkoutOpen ? undefined : WAITLIST_HREF} />
       <p className="plan-note">
-        Free for 7 days, then billed. A card is required to start; cancel before
-        day 7 and you are never charged.
+        {checkoutOpen
+          ? "Free for 7 days, then billed. A card is required to start; cancel before day 7 and you are never charged."
+          : "Sign-ups are paused. Join the waitlist and I will email you when they reopen."}
       </p>
     </div>
   );
