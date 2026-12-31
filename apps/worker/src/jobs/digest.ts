@@ -26,7 +26,7 @@ import {
   type ScorableLead,
 } from "@intentowl/core";
 import { schema, type Db } from "@intentowl/db";
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, or, sql } from "drizzle-orm";
 import type { PgBoss } from "pg-boss";
 
 import { DEFAULT_QUEUE_OPTIONS } from "../boss.ts";
@@ -44,6 +44,13 @@ export const DIGEST_QUEUE_OPTIONS = {
 
 /** How far back a digest may reach for leads. */
 const LOOKBACK_HOURS = 36;
+
+/**
+ * Oldest post a digest will carry, by when it was written. The lookback above is
+ * by when we fetched it, so the first polls after an outage would otherwise mail
+ * months-old posts as today's leads. Posts with no date are kept.
+ */
+const MAX_POST_AGE_DAYS = 7;
 
 /** Most leads a single digest will carry. */
 const MAX_LEADS = 15;
@@ -308,6 +315,8 @@ async function loadLeads(
 ): Promise<ScorableLead[]> {
   const since = new Date(now.getTime() - LOOKBACK_HOURS * 3_600_000);
 
+  const oldest = new Date(now.getTime() - MAX_POST_AGE_DAYS * 86_400_000);
+
   const rows = await db
     .select({
       itemId: schema.items.id,
@@ -332,6 +341,7 @@ async function loadLeads(
         eq(schema.watches.customerId, customerId),
         eq(schema.classifications.relevant, true),
         gte(schema.items.fetchedAt, since),
+        or(isNull(schema.items.postedAt), gte(schema.items.postedAt, oldest)),
       ),
     )
     .orderBy(desc(schema.classifications.score))
