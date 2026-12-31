@@ -25,6 +25,9 @@ builder = "NIXPACKS"
 buildCommand = "pnpm --filter @intentowl/worker typecheck"
 
 [deploy]
+# Runs before the new worker starts, inside Railway's network. If it fails, the
+# deploy stops there.
+preDeployCommand = "pnpm db:migrate"
 startCommand = "pnpm --filter @intentowl/worker start"
 
 # Railway polls this until it answers before routing traffic or marking the

@@ -103,9 +103,8 @@ DNS and mail should be done first; the URLs below depend on them.
 
    Railway injects `PORT` itself; do not set it.
 
-4. **Migrate before deploying** a change to `packages/db/schema.ts`. Nothing
-   does it for you. From your machine, with `DATABASE_URL` set to production:
-   `pnpm db:migrate`.
+4. Database migrations run by themselves: `railway.toml` runs `pnpm db:migrate`
+   before each deploy, against the worker's `DATABASE_URL`.
 
 5. Watch the deploy log for `health endpoint listening` and
    `schedules synced`. Those two lines mean the queue is registered and the
